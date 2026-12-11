@@ -1,0 +1,333 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laundry Queue</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f3f6fb;
+  color: #263449;
+}
+header {
+  background: #2563eb;
+  color: white;
+  padding: 22px;
+  text-align: center;
+}
+.container {
+  max-width: 700px;
+  margin: 25px auto;
+  padding: 20px;
+}
+.card {
+  background: white;
+  padding: 22px;
+  border-radius: 15px;
+  margin-bottom: 18px;
+  box-shadow: 0 3px 12px #0000000c;
+}
+h2 { margin-top: 0; }
+label {
+  display: block;
+  margin: 15px 0 7px;
+  font-weight: bold;
+}
+input, select {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #ccd5e2;
+  border-radius: 8px;
+  font-size: 16px;
+}
+.machines {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: 10px;
+}
+.machine {
+  padding: 15px 5px;
+  border: 1px solid #d5deeb;
+  border-radius: 10px;
+  background: white;
+  cursor: pointer;
+}
+.machine.active {
+  background: #dbeafe;
+  border: 2px solid #2563eb;
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 9px;
+}
+.slot {
+  padding: 12px 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  cursor: pointer;
+}
+.slot.active {
+  background: #dbeafe;
+  border-color: #2563eb;
+}
+.slot:disabled {
+  background: #fee2e2;
+  color: #991b1b;
+  cursor: not-allowed;
+}
+button.submit {
+  width: 100%;
+  margin-top: 20px;
+  padding: 14px;
+  border: none;
+  border-radius: 9px;
+  background: #2563eb;
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+}
+.booking {
+  padding: 13px;
+  border-bottom: 1px solid #eee;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.cancel {
+  color: #dc2626;
+  border: none;
+  background: #fee2e2;
+  padding: 8px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.status { color: #64748b; font-size: 13px; }
+@media(max-width:480px) {
+  .container { padding: 12px; }
+  .slots { grid-template-columns: repeat(2,1fr); }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>🧺 Laundry Queue</h1>
+  <p>ระบบจองคิวเครื่องซักผ้าหอพัก</p>
+</header>
+
+<div class="container">
+
+<div class="card">
+  <h2>จองเครื่องซักผ้า</h2>
+
+  <label>ชื่อผู้จอง</label>
+  <input id="username" placeholder="กรอกชื่อของคุณ">
+
+  <label>เลือกเครื่องซักผ้า</label>
+  <div class="machines" id="machines"></div>
+
+  <label>เลือกเวลาที่ต้องการ</label>
+  <p class="status">แต่ละรอบใช้เวลา 1 ชั่วโมง</p>
+  <div class="slots" id="slots"></div>
+
+  <button class="submit" onclick="book()">
+    ยืนยันการจอง
+  </button>
+</div>
+
+<div class="card">
+  <h2>📋 ตารางการจอง</h2>
+  <div id="bookingList"></div>
+</div>
+
+</div>
+
+<script>
+let selectedMachine = 1;
+let selectedTime = "";
+
+const times = [
+  "06:00","07:00","08:00","09:00",
+  "10:00","11:00","12:00","13:00",
+  "14:00","15:00","16:00","17:00",
+  "18:00","19:00","20:00","21:00"
+];
+
+const today = new Date().toLocaleDateString("en-CA");
+
+let bookings = JSON.parse(
+  localStorage.getItem("laundryBookings") || "[]"
+).filter(b => b.date === today);
+
+function save() {
+  localStorage.setItem(
+    "laundryBookings",
+    JSON.stringify(bookings)
+  );
+}
+
+function renderMachines() {
+  const area = document.getElementById("machines");
+  area.innerHTML = "";
+
+  for(let i=1;i<=8;i++) {
+    const btn = document.createElement("button");
+    btn.className = "machine" +
+      (selectedMachine===i ? " active":"");
+
+    btn.textContent = "🧺 เครื่อง " + i;
+
+    btn.onclick = () => {
+      selectedMachine = i;
+      selectedTime = "";
+      render();
+    };
+
+    area.appendChild(btn);
+  }
+}
+
+function renderSlots() {
+  const area = document.getElementById("slots");
+  area.innerHTML = "";
+
+  const now = new Date();
+
+  times.forEach(time => {
+    const hour = Number(time.slice(0,2));
+    const isPast = hour <= now.getHours();
+
+    const occupied = bookings.some(b =>
+      b.machine === selectedMachine &&
+      b.time === time
+    );
+
+    const btn = document.createElement("button");
+    btn.className = "slot" +
+      (selectedTime===time ? " active":"");
+
+    btn.disabled = occupied || isPast;
+
+    btn.textContent = time + (
+      occupied ? " ไม่ว่าง" :
+      isPast ? " ผ่านแล้ว" : " ว่าง"
+    );
+
+    btn.onclick = () => {
+      selectedTime = time;
+      renderSlots();
+    };
+
+    area.appendChild(btn);
+  });
+}
+
+function book() {
+  const name = document
+    .getElementById("username").value.trim();
+
+  if(!name || !selectedTime) {
+    alert("กรุณากรอกชื่อและเลือกเวลา");
+    return;
+  }
+
+  const occupied = bookings.some(b =>
+    b.machine === selectedMachine &&
+    b.time === selectedTime
+  );
+
+  if(occupied) {
+    alert("เวลานี้ถูกจองแล้ว");
+    render();
+    return;
+  }
+
+  bookings.push({
+    id: Date.now(),
+    name,
+    machine: selectedMachine,
+    time: selectedTime,
+    date: today
+  });
+
+  save();
+  selectedTime = "";
+  render();
+
+  alert("จองสำเร็จ!");
+}
+
+function cancelBooking(id) {
+  const item = bookings.find(b => b.id === id);
+  if(!item) return;
+
+  if(!confirm("ต้องการยกเลิกการจองนี้หรือไม่?"))
+    return;
+
+  bookings = bookings.filter(b => b.id !== id);
+  save();
+  render();
+}
+
+function renderBookings() {
+  const area = document.getElementById("bookingList");
+  area.innerHTML = "";
+
+  if(bookings.length===0) {
+    area.textContent = "ยังไม่มีรายการจอง";
+    return;
+  }
+
+  bookings.sort((a,b) =>
+    a.time.localeCompare(b.time)
+  );
+
+  bookings.forEach(b => {
+    const end = String(
+      Number(b.time.slice(0,2))+1
+    ).padStart(2,"0") + ":00";
+
+    const item = document.createElement("div");
+    item.className = "booking";
+
+    const info = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent =
+      "เครื่อง " + b.machine + " | " +
+      b.time + " - " + end;
+
+    const small = document.createElement("p");
+    small.className = "status";
+    small.textContent = "ผู้จอง: " + b.name;
+
+    info.append(strong,small);
+
+    const cancel = document.createElement("button");
+    cancel.className = "cancel";
+    cancel.textContent = "ยกเลิก";
+    cancel.onclick = () => cancelBooking(b.id);
+
+    item.append(info,cancel);
+    area.appendChild(item);
+  });
+}
+
+function render() {
+  renderMachines();
+  renderSlots();
+  renderBookings();
+}
+
+render();
+</script>
+
+</body>
+</html>
